@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src blob:; connect-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Joke Machine Bug Hunt</title>
+<meta name="description" content="A joke machine tells jokes wrong. Find the bug, change one thing and run real Python in your browser.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/shantell.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header>
+  <h1 id="title">This joke machine has a bug. Find&nbsp;it!</h1>
+  <nav aria-label="Bug hunts"><ul id="jars"></ul><a id="makeLink" href="#make">Break it yourself</a></nav>
+</header>
+<main>
+  <section class="stage" id="stage" aria-label="The show">
+    <div class="rays" aria-hidden="true"></div>
+    <div class="bubble" id="bubble"><ol id="said" aria-label="What the machine said"></ol></div>
+    <svg id="machine" viewBox="0 -20 400 420" role="img" aria-label="The Joke Machine"></svg>
+    <div class="seats" id="seats" role="group" aria-label="Tell the joke to"></div>
+    <canvas id="flood" aria-hidden="true"></canvas>
+  </section>
+  <section class="belly" id="belly" aria-label="Inside the machine">
+    <ol class="steps" id="steps" aria-label="Steps"></ol>
+    <div class="words"><h2 id="ask" tabindex="-1"></h2><p id="hint"></p></div>
+    <div class="hatch" id="hatch">
+      <div class="doors" id="doors" aria-hidden="true"><i></i><i></i><b></b></div>
+      <div id="work"></div>
+      <div id="code" hidden></div>
+    </div>
+    <div class="controls" id="controls"></div>
+  </section>
+</main>
+<footer>
+  <button id="teach" type="button">For teachers</button><button id="sound" type="button" aria-pressed="false">Sound is off</button>
+  <small>An independent project by Abdallah Safi, inspired by the Joke Machine in <a href="https://www.kidslearnai.ca/lessons/term-1-hello-python">Kids Learn AI's Term 1</a>.</small>
+</footer>
+<dialog id="lesson" aria-labelledby="lessonTitle"></dialog>
+<p id="status" role="status" class="sr"></p>
+<noscript><p class="noscript">The Joke Machine needs JavaScript to run Python in this page.</p></noscript>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
