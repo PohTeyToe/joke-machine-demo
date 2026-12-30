@@ -30,7 +30,7 @@ export const HUNTS = [
       "Which line has the answer in it? How many lines run before it?",
       "Tell the joke to a friend in the right order. Now follow your finger down the code. Where do you two disagree?",
     ],
-    label: "Python starts at the top and goes down, one line at a time. It never waits for the funny part.",
+    label: "Python went down the page one line at a time, and the answer was higher up than the question. It never waits for the funny part.",
   },
   {
     id: "curly", bug: "Curly", look: "curly",
@@ -54,7 +54,7 @@ export const HUNTS = [
       "Python says text exactly as it's written. What would make it look inside the brackets?",
       "Find a line in one of your own programs where curly brackets worked. Compare the two, one character at a time.",
     ],
-    label: "Without the f in front, curly brackets are only curly brackets. With it, Python swaps in what's inside the box.",
+    label: "That print said {name} exactly as it was typed. An f in front of the quotes is one way to get the real name in there. Do you know another?",
   },
   {
     id: "same", bug: "The Same-Namer", look: "tag",
@@ -78,7 +78,7 @@ export const HUNTS = [
       "Line 1 puts the typed answer in a box. What's written on the box?",
       "One line mixes words to say with things to look up. How does Python tell which is which?",
     ],
-    label: "Inside quotes, name is only four letters. Without quotes, it's the box with the answer in it.",
+    label: "In that line, name had quotes around it, so it was only four letters. Without quotes, it's the box with the typed answer in it.",
   },
   {
     id: "gluey", bug: "Gluey", look: "goo",
@@ -101,7 +101,7 @@ export const HUNTS = [
       "Python joins two pieces exactly as they are. How does the first piece end? How does the second one start?",
       "The ghost heard nothing wrong. Why can't the ghost catch this bug?",
     ],
-    label: "+ sticks text together with nothing in between. A space is a character too, so somebody has to type it.",
+    label: "The + stuck the two pieces together with nothing in between. A space has to come from somewhere.",
   },
   {
     id: "giggler", bug: "The Giggler", look: "laugh",
@@ -125,7 +125,7 @@ export const HUNTS = [
       "That line has two parts with a star between them. What does each part do?",
       "Change one part, run it, and count what comes out. What did that part control?",
     ],
-    label: "Text times a number repeats the text. Python never gets tired, so the number has to be sensible.",
+    label: "Text times a number repeats the text. Python did exactly what it was told, 300 times.",
   },
 ];
 
@@ -135,10 +135,19 @@ export const workingProgram = (q, a) => program(
   'print(f"Hello, {name}!")', `print(${quote(q)})`, `print(${quote(a)})`, 'print("ha" * 3)');
 
 export const OWN = {
-  bug: "The Mystery Bug", look: "mystery",
+  own: true, bug: "The Mystery Bug", look: "mystery",
   clues: [
     "Compare what it said with how the joke should go. What's the first difference?",
     "Tap the lines one by one. Which one says the odd bit?",
     "Read that line one character at a time, out loud.",
   ],
+};
+
+/** In the jars, the bugs carry on being themselves. These lines are written here; Python isn't involved. */
+export const JARS = {
+  blurter: { lines: ["Because they taste funny!", "Why don't sharks eat clowns?"], pose: "oops" },
+  curly: { lines: ["Let me out, {whoever_you_are}!"], pose: "curly" },
+  same: { lines: ["Bye, name! Bye, name! Bye, name!"], pose: "literal" },
+  gluey: { lines: ["Pleaseopenthelid!"], pose: "glued" },
+  giggler: { lines: ["ha".repeat(300)], pose: "flood" },
 };

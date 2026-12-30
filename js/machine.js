@@ -25,7 +25,7 @@ const drawing = `
   <path d="M60 420V166a140 140 0 0 1 280 0v254z" fill="${BODY}"/>
   <path d="M340 420V166a140 140 0 0 0-46-104c26 60 22 210 14 358z" fill="${DARK}" opacity=".55"/>
   ${bulbs}
-  <g transform="translate(200 98)"><rect x="-92" y="-21" width="184" height="40" rx="12" fill="${INK}"/><text text-anchor="middle" y="7" font-size="22.500" font-weight="800" fill="${SUN}">Joke Machine</text></g>
+  <g transform="translate(200 98)"><rect x="-92" y="-21" width="184" height="40" rx="12" fill="${INK}"/><text id="sign" text-anchor="middle" y="7" font-size="22.500" font-weight="800" fill="${SUN}">Joke Machine</text></g>
   ${eye("L", 146, 208, 46)}${eye("R", 252, 212, 38)}
   <path id="browL" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/><path id="browR" fill="none" stroke="${INK}" stroke-width="9" stroke-linecap="round"/>
   <g class="tears" fill="#4fb8f5"><path d="M112 236c-16 22-14 40 0 40s16-18 0-40z"/><path d="M286 232c-14 20-12 36 0 36s14-16 0-36z"/></g>
@@ -126,6 +126,7 @@ export function createMachine(svg, { calm }) {
       go();
     },
     say(letter) { mouthTarget = /[aeiou]/i.test(letter) ? 0.85 : 0.4; mouthUntil = performance.now() + 85; if (!calm()) go(); },
+    sign(text) { $("sign").textContent = text; svg.setAttribute("aria-label", `The ${text} machine`.replace("Machine machine", "Machine")); },
     hop(v = 260) { if (!calm()) { vel.hop += v; vel.squash -= 8; go(); } },
     lookAt(x, y) { if (calm()) return; const r = svg.getBoundingClientRect(); look = { x: Math.max(-1, Math.min(1, (x - r.left - r.width / 2) / 500)) * 0.7, y: Math.max(-1, Math.min(1, (y - r.top - r.height * 0.45) / 400)) * 0.7 }; go(); },
     mouthPoint(within) { const r = svg.getBoundingClientRect(), o = within.getBoundingClientRect(); return { x: r.left - o.left + r.width * 0.51, y: r.top - o.top + r.height * (svg.viewBox.baseVal.height ? (332 - svg.viewBox.baseVal.y) / svg.viewBox.baseVal.height : 0.8) }; },

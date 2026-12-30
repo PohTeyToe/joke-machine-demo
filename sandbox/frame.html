@@ -1,0 +1,79 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; worker-src blob:">
+<title>Python sandbox</title>
+<script>
+/* A sealed box for programs a child or a stranger wrote. The page loads this file in an iframe with
+   sandbox="allow-scripts", so it has no origin of its own: no storage, no cookies, no way to touch the
+   page. The policy above allows no network at all; the page hands over Python's files as messages.
+   Every program gets a brand-new worker, which is destroyed as soon as the program has run. */
+"use strict";
+const workerCode = `
+self.onmessage = async ({ data: parts }) => {
+  self.onmessage = null;
+  self.importScripts = undefined;
+  try {
+    const url = (text) => URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+    const [{ loadPyodide }, asm] = await Promise.all([import(url(parts.loader)), import(url(parts.asm))]);
+    const realFetch = self.fetch, realStream = WebAssembly.instantiateStreaming;
+    self.fetch = async (u) => new Response(String(u).endsWith("python_stdlib.zip") ? parts.stdlib : new Uint8Array());
+    WebAssembly.instantiateStreaming = async (_, imports) => ({ module: parts.wasm, instance: await WebAssembly.instantiate(parts.wasm, imports) });
+    const py = await loadPyodide({ indexURL: "https://sandbox.invalid/", createPyodideModule: asm.default, lockFileContents: parts.lock });
+    self.fetch = realFetch; WebAssembly.instantiateStreaming = realStream;
+    py.runPython(parts.machine);
+    const run = py.globals.get("run_json");
+    run("print('ok')", '[["Bo"]]');
+    parts = null;
+    self.onmessage = ({ data }) => {
+      self.onmessage = null;
+      self.postMessage("started");
+      let out;
+      try { out = run(data.code, data.jobs); } catch (e) { out = JSON.stringify({ broke: String(e).slice(0, 300) }); }
+      self.postMessage(String(out));
+    };
+    self.postMessage("ready");
+  } catch (e) { self.postMessage("failed " + e); }
+};`;
+const workerUrl = URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
+let parts = null, spare = null, current = null;
+
+function boot() {
+  const w = new Worker(workerUrl);
+  const s = { w };
+  s.ready = new Promise((ok, no) => {
+    w.onmessage = ({ data }) => (data === "ready" ? ok() : no(data));
+    w.onerror = (e) => no(e.message || "worker error");
+  });
+  s.ready.catch(() => {});
+  w.postMessage(parts);
+  return s;
+}
+const tell = (m) => parent.postMessage(m, "*");
+addEventListener("message", async ({ source, data }) => {
+  if (source !== parent) return;
+  if (data.parts) {
+    try {
+      parts = { ...data.parts, wasm: await WebAssembly.compile(data.parts.wasm) };
+      spare = boot(); await spare.ready; tell({ ready: true });
+    } catch (e) { tell({ failed: String(e) }); }
+  } else if (data.stop) {
+    if (current?.id === data.stop) { current.w.terminate(); current = null; }
+  } else if (data.id) {
+    const s = spare ?? boot(); spare = null;
+    if (current) current.w.terminate();
+    current = Object.assign(s, { id: data.id });
+    try { await s.ready; } catch (e) { return tell({ id: data.id, failed: String(e) }); }
+    if (current !== s) return;
+    let begun = false;
+    s.w.onmessage = ({ data: said }) => {
+      if (current !== s) return;
+      if (!begun) { begun = true; return tell({ id: data.id, started: true }); }
+      s.w.terminate(); current = null;
+      tell({ id: data.id, result: typeof said === "string" ? said : "" });
+      spare ??= boot();
+    };
+    s.w.postMessage({ code: data.code, jobs: data.jobs });
+  } else if (data.warm && !spare) spare = boot();
+});
+tell({ open: true });
+</script>

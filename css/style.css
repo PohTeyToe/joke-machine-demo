@@ -98,7 +98,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows:
 .steps li[aria-current] { background: var(--ink); color: #fff; border-radius: .7rem; } .steps li[aria-current]::before { background: var(--sun); }
 .words { min-height: 3.6rem; padding: .45rem .2rem .4rem; }
 h2 { font-size: 1.2rem; line-height: 1.25; font-weight: 800; } #hint { font-weight: 600; }
-.hatch { position: relative; background: var(--paper); border-radius: 1rem; min-height: 11.2rem; overflow: hidden; box-shadow: 0 0 0 .3rem var(--ink); display: grid; }
+.hatch { position: relative; background: var(--paper); border-radius: 1rem; min-height: 11.2rem; overflow: hidden; overflow: clip; box-shadow: 0 0 0 .3rem var(--ink); display: grid; }
 .hatch > * { grid-area: 1 / 1; min-width: 0; }
 .doors { position: relative; z-index: 1; pointer-events: none; }
 .doors i { position: absolute; top: 0; bottom: 0; width: 50.2%; background: var(--dark); transition: transform .7s cubic-bezier(.6, 0, .3, 1); } .doors i:first-child { left: 0; border-right: 3px solid var(--ink); } .doors i:nth-child(2) { right: 0; border-left: 3px solid var(--ink); }
@@ -151,6 +151,12 @@ dialog ol.round { display: grid; gap: .3rem; list-style: decimal; padding-left: 
 
 @media (max-width: 37.99rem) { .btn { padding-inline: .85rem; } .main { padding-inline: 1.1rem; } .controls { gap: .4rem; } .mover em { display: none; } }
 @media (max-width: 37.99rem) and (min-height: 42rem) { .belly:not(:has(.caught-card)) .controls:has(.main) { position: sticky; bottom: 0; background: var(--body); padding-block: .75rem .5rem; margin-bottom: -.5rem; z-index: 4; } }
+#guest { position: absolute; right: 1rem; bottom: -.75rem; background: #6b3fc0; color: #fff; font-weight: 700; font-size: .85rem; border-radius: 1rem; padding: .1rem .75rem; z-index: 1; }
+.inside { margin: 0; display: grid; gap: .15rem; } .inside dt { font-weight: 800; } .inside dd { margin: 0 0 .3rem; overflow-wrap: anywhere; } .inside pre { margin: 0; font: 500 .92rem/1.4 Atkinson, ui-monospace, monospace; white-space: pre-wrap; background: #efe8f7; border-radius: .5rem; padding: .4rem .6rem; }
+.shelf { display: grid; grid-template-columns: repeat(5, 1fr); gap: .3rem; text-align: center; padding-bottom: .2rem; border-bottom: .5rem solid var(--ink); } .shelf li { display: flex; flex-direction: column-reverse; } .shelf b { font-size: .85rem; line-height: 1.1; min-height: 2.2em; display: grid; place-items: end center; padding-bottom: .3rem; }
+.big-jar { position: relative; display: block; width: min(100%, 7.5rem); margin: 0 auto; } .big-jar > svg { display: block; width: 100%; } .big-jar .glass { fill: #cfeaff; } .big-jar .lid { fill: var(--dark); }
+.big-jar .in { position: absolute; left: 13%; right: 13%; bottom: 7%; } .big-jar .in svg { display: block; } .big-jar:hover .in { transform: translateY(-4px); }
+.knocked { animation: rattle .12s 5; } .knocked .in { animation: giggle .16s 6 alternate; } .knocked .lid { animation: lid .5s; } @keyframes lid { 40% { transform: translateY(-5px) rotate(6deg); } }
 @media (max-width: 62rem) { main { overflow-x: clip; } }
 @media (max-width: 18rem) { .stage { grid-template: "bubble" auto "machine" auto "seats" auto / 100%; } #machine { width: 70%; } .seats { padding: 1.6rem 0 0; } }
 @media (min-width: 38rem) {
@@ -170,4 +176,19 @@ dialog ol.round { display: grid; gap: .3rem; list-style: decimal; padding-left: 
   h1 { font-size: 1.5rem; } #machine { max-height: 26rem; } .seat svg { max-height: 10rem; } #said { font-size: 1.35rem; max-height: 15rem; } .bubble { min-height: 9rem; padding: 1rem 1.4rem; }
   .line, .cm-editor { font-size: 1.12rem; } h2 { font-size: 1.4rem; } .stage { padding-inline: 3rem; } .seats { padding-left: 4rem; }
 }
+/* Short screens: half a laptop beside a video call, and phones with their browser bars showing. */
+@media (min-width: 38rem) and (max-height: 39rem) {
+  main { grid-template-rows: minmax(12rem, 1fr) auto; } .bubble { min-height: 8.3rem; margin-top: .3rem; } #said { max-height: 7.8rem; } #machine { max-height: 12.6rem; } .seats { padding-top: .9rem; } .seat svg { max-height: 4.7rem; }
+  .words { min-height: 3.1rem; } .hatch { min-height: 8.9rem; } #code { padding-block: .35rem; } .controls { min-height: 3.3rem; } .shelf .big-jar { width: min(100%, 5.6rem); }
+}
+@media (max-width: 37.99rem) and (max-height: 46rem) {
+  :is([data-step="Isolate"], [data-step="Change"], [data-step="Run"]) nav { display: none; }
+  :is([data-step="Isolate"], [data-step="Change"], [data-step="Run"]) :is(.stage) { grid-template: "bubble bubble" auto "machine seats" auto / 27% 73%; }
+  :is([data-step="Isolate"], [data-step="Change"], [data-step="Run"]) .bubble { min-height: 7.6rem; padding-block: .4rem; margin: .35rem .25rem .9rem; }
+  :is([data-step="Isolate"], [data-step="Change"], [data-step="Run"]) #said { font-size: .98rem; max-height: 8.2rem; }
+  :is([data-step="Isolate"], [data-step="Change"], [data-step="Run"]) .seat svg { max-height: 4.4rem; }
+  main { grid-template-rows: auto auto; } .words { min-height: 3.2rem; padding-block: .2rem .4rem; } h2 { font-size: 1.1rem; } #hint { font-size: .92rem; } .hatch { min-height: 9rem; } .line, .cm-editor .cm-line, .cm-editor .cm-lineNumbers .cm-gutterElement { padding-block: .18rem; }
+  .belly { padding-top: .5rem; } .steps { min-height: 2.3rem; padding-top: .1rem; }
+}
+@media (max-width: 24rem) { .shelf { grid-template-columns: repeat(3, 1fr); } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }

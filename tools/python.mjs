@@ -6,5 +6,5 @@ const script = `import sys, json
 sys.path.insert(0, ${JSON.stringify(dir)})
 sys.dont_write_bytecode = True
 import machine
-print(json.dumps([machine.run(c, a) for c, a in json.load(sys.stdin)]))`;
+print(json.dumps([machine.run(c, [a])[0] for c, a in json.load(sys.stdin)]))`;
 export const runAll = (jobs) => JSON.parse(execFileSync("python3", ["-c", script], { input: JSON.stringify(jobs), maxBuffer: 1e9 }));

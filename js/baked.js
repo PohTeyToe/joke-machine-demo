@@ -11,42 +11,22 @@ export const BAKED = {
    },
    {
     "k": "say",
-    "t": "Hello, Bo!",
+    "t": "Hello, Bo!\n",
     "line": 2
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 2
-   },
-   {
-    "k": "say",
-    "t": "To get to the other slide!",
+    "t": "To get to the other slide!\n",
     "line": 3
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 3
-   },
-   {
-    "k": "say",
-    "t": "Why did the chicken cross the playground?",
+    "t": "Why did the chicken cross the playground?\n",
     "line": 4
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 4
-   },
-   {
-    "k": "say",
-    "t": "hahaha",
-    "line": 5
-   },
-   {
-    "k": "say",
-    "t": "\n",
+    "t": "hahaha\n",
     "line": 5
    }
   ]
@@ -62,42 +42,22 @@ export const BAKED = {
    },
    {
     "k": "say",
-    "t": "Hello, {name}!",
+    "t": "Hello, {name}!\n",
     "line": 2
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 2
-   },
-   {
-    "k": "say",
-    "t": "What do you call a sleeping dinosaur?",
+    "t": "What do you call a sleeping dinosaur?\n",
     "line": 3
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 3
-   },
-   {
-    "k": "say",
-    "t": "A dino-snore!",
+    "t": "A dino-snore!\n",
     "line": 4
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 4
-   },
-   {
-    "k": "say",
-    "t": "hahaha",
-    "line": 5
-   },
-   {
-    "k": "say",
-    "t": "\n",
+    "t": "hahaha\n",
     "line": 5
    }
   ]
@@ -113,42 +73,22 @@ export const BAKED = {
    },
    {
     "k": "say",
-    "t": "Hello, name!",
+    "t": "Hello, name!\n",
     "line": 2
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 2
-   },
-   {
-    "k": "say",
-    "t": "Why was the math book so sad?",
+    "t": "Why was the math book so sad?\n",
     "line": 3
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 3
-   },
-   {
-    "k": "say",
-    "t": "It had too many problems!",
+    "t": "It had too many problems!\n",
     "line": 4
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 4
-   },
-   {
-    "k": "say",
-    "t": "hahaha",
-    "line": 5
-   },
-   {
-    "k": "say",
-    "t": "\n",
+    "t": "hahaha\n",
     "line": 5
    }
   ]
@@ -164,32 +104,17 @@ export const BAKED = {
    },
    {
     "k": "say",
-    "t": "Who did that GIANT burp?",
+    "t": "Who did that GIANT burp?\n",
     "line": 2
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 2
-   },
-   {
-    "k": "say",
-    "t": "Bodid!",
+    "t": "Bodid!\n",
     "line": 3
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 3
-   },
-   {
-    "k": "say",
-    "t": "hahaha",
-    "line": 4
-   },
-   {
-    "k": "say",
-    "t": "\n",
+    "t": "hahaha\n",
     "line": 4
    }
   ]
@@ -205,42 +130,22 @@ export const BAKED = {
    },
    {
     "k": "say",
-    "t": "Hello, Bo!",
+    "t": "Hello, Bo!\n",
     "line": 2
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 2
-   },
-   {
-    "k": "say",
-    "t": "What do you call cheese that isn't yours?",
+    "t": "What do you call cheese that isn't yours?\n",
     "line": 3
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 3
-   },
-   {
-    "k": "say",
-    "t": "Nacho cheese!",
+    "t": "Nacho cheese!\n",
     "line": 4
    },
    {
     "k": "say",
-    "t": "\n",
-    "line": 4
-   },
-   {
-    "k": "say",
-    "t": "hahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahaha",
-    "line": 5
-   },
-   {
-    "k": "say",
-    "t": "\n",
+    "t": "hahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahahaha\n",
     "line": 5
    }
   ]

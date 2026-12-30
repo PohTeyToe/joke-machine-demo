@@ -18,6 +18,22 @@ export function paintLine(code) {
 /** Puts the highlight colours on the page, for lines drawn outside the editor. */
 export function mountColors() { if (colors.module) { const s = document.createElement("style"); s.textContent = colors.module.getRules(); document.head.append(s); } }
 
+/** Curly quotes in one line that Python would need straight, because they open or close a string. */
+export function curlyEnds(line) {
+  const ends = [], double = /[\u201c\u201d]/, single = /[\u2018\u2019]/;
+  let open = "";
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i], q = double.test(c) || c === '"' ? '"' : single.test(c) || c === "'" ? "'" : "";
+    if (open && c === "\\") { i++; continue; }
+    if (!open && c === "#") break;
+    if (!q || (open && q !== open)) continue;
+    if (open === "'" && single.test(c) && /\p{L}/u.test(line[i + 1] || "")) continue; // don’t
+    if (c !== q) ends.push({ i, q });
+    open = open ? "" : q;
+  }
+  return ends;
+}
+
 const setMark = cm.StateEffect.define();
 const mark = cm.StateField.define({
   create: () => cm.Decoration.none,
@@ -39,14 +55,21 @@ export function createEditor(parent, { onRun, onLine, onEdit }) {
         cm.syntaxHighlighting(colors),
         cm.keymap.of([{ key: "Mod-Enter", run: () => { onRun(); return true; } }, ...cm.defaultKeymap, ...cm.historyKeymap]),
         cm.EditorView.contentAttributes.of({ "aria-label": "Joke program, Python", autocorrect: "off", autocapitalize: "off", spellcheck: "false", "data-gramm": "false" }),
-        // Phone keyboards type curly quotes. Python only knows straight ones.
+        // Phone keyboards and chats turn quotes curly, and Python only knows straight ones. Fix the ones
+        // just typed or pasted that open or close a piece of text, and leave a curly ’ inside it alone.
         cm.EditorState.transactionFilter.of((tr) => {
           if (!tr.docChanged) return tr;
-          const next = tr.newDoc.toString();
-          if (next.length > 1200) return [];
-          if (!tr.isUserEvent("input") || !/[\u2018\u2019\u201c\u201d]/.test(next)) return tr;
-          const fixes = [...next.matchAll(/[\u2018\u2019\u201c\u201d]/g)].map((m) => ({ from: m.index, to: m.index + 1, insert: /[\u2018\u2019]/.test(m[0]) ? "'" : '"' }));
-          return [tr, { changes: fixes, sequential: true }];
+          if (tr.newDoc.length > 1200) return [];
+          if (!tr.isUserEvent("input")) return tr;
+          const fixes = [];
+          tr.changes.iterChanges((fromA, toA, from, to) => {
+            for (let pos = from; pos <= to;) {
+              const line = tr.newDoc.lineAt(pos);
+              for (const at of curlyEnds(line.text)) if (line.from + at.i >= from && line.from + at.i < to) fixes.push({ from: line.from + at.i, to: line.from + at.i + 1, insert: at.q });
+              pos = line.to + 1;
+            }
+          });
+          return fixes.length ? [tr, { changes: fixes, sequential: true }] : tr;
         }),
         cm.EditorView.updateListener.of((u) => {
           if (u.docChanged) onEdit?.();
