@@ -2,9 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { HUNTS, AUDIENCE, OWN, workingProgram } from "../js/hunts.js";
 import { BAKED } from "../js/baked.js";
-import { judgeAll, judgeOne, shouldHear, toLines, diffLines } from "../js/checker.js";
+import { judgeAll, judgeOne, shouldHear, diffLines } from "../js/checker.js";
 import { pack, unpack } from "../js/link.js";
-import { runAll } from "../tools/python.mjs";
+import { runAll as rawRuns, listen } from "../tools/python.mjs";
+const runAll = (jobs) => listen(rawRuns(jobs));
 
 const N = 'name = input("Your name? ")\n', H = 'print(f"Hello, {name}!")\n', L = 'print("ha" * 3)';
 const S = 'print("Why did the chicken cross the playground?")\n', P = 'print("To get to the other slide!")\n';
@@ -57,7 +58,7 @@ for (const h of HUNTS) {
 }
 test("5000 ha's are counted, not called endless", () => assert.match(verdicts(Q.giggler, [swap("giggler", "300", "5000")])[0][0].say, /5,000 ha's/));
 test("a telling that never happened is never right", () => assert.deepEqual(judgeAll(Q.curly, [{ name: "Bo", run: runAll([[right.curly[0], ["Bo"]]])[0] }, { name: "", run: undefined }]).map((x) => x.kind), ["right", "unheard"]));
-test("the recorded first joke is what Python says", () => assert.deepEqual(BAKED, Object.fromEntries(HUNTS.map((h, i) => [h.id, runAll(HUNTS.map((x) => [x.code, ["Bo"]]))[i]]))));
+test("the recorded first joke is what Python says", () => assert.deepEqual(BAKED, Object.fromEntries(HUNTS.map((h, i) => [h.id, rawRuns(HUNTS.map((x) => [x.code, ["Bo"]]))[i]]))));
 
 test("odd names in the empty chair", () => {
   const odd = ["name", "Hahaha", "{x}", "Zoë", "李", "Mary Ann", "O'Neil", "<b>x</b>", "Bo\\", "Bo Peep", "A", ""];
@@ -68,7 +69,7 @@ test("odd names in the empty chair", () => {
 test("homemade jokes", () => {
   const q = 'What’s "0" to an 8?', a = "Nice {name} belt\\!", good = workingProgram(q, a), hunt = { ...OWN, setup: q, punch: a };
   const [g] = runAll([[good, ["Bo"]]]);
-  assert.deepEqual(toLines(g.events).filter((l) => l.kind === "say").map((l) => l.text), shouldHear(hunt, "Bo"), "what a listener should hear is what the working program says");
+  assert.deepEqual(g.lines.filter((l) => l.kind === "say").map((l) => l.text), shouldHear(hunt, "Bo"), "what a listener should hear is what the working program says");
   const cases = { right: [good, good.replace('f"Hello, {name}!"', '"Hello, " + name + "!"'), good.replace('f"Hello, {name}!"', '"Hello,", name, "!"'), good.replace("’", "'")],
     curly: [good.replace("print(f", "print(")], flood: [good.replace("* 3", "* 50")], literal: [good.replace("Hello, {name}", "Hello, name")], early: [good.split("\n").map((l, i, x) => x[[0, 1, 3, 2, 4][i]]).join("\n")],
     different: [good.replace("* 3", "* 2"), good.replace("belt", "hat")], crash: [good.replace("Hello, {name}", "Hello, {nme}")] };
@@ -78,10 +79,13 @@ test("homemade jokes", () => {
 test("links carry a joke, and nothing else gets through", () => {
   const h = { q: "What’s 1 + 1? 🐮", a: "A window!", c: N + H };
   assert.deepEqual(unpack(pack(h)), h);
+  assert.deepEqual(unpack(pack({ q: "a\u202eb", a: "c\u200b", c: 'print("x\u2066y")\nprint(1)' })), { q: "ab", a: "c", c: 'print("xy")\nprint(1)' });
+  assert.equal(unpack(pack({ q: "\u202e", a: "x", c: "x" })), null);
+  assert.equal(unpack(pack({ q: "x", a: "x", c: "1\n".repeat(70) })), null);
   for (const bad of ["", "zzz", "%", pack({ q: "", a: "x", c: "x" }), pack({ q: "a\nb", a: "x", c: "x" }), pack({ q: "x".repeat(141), a: "x", c: "x" }), pack({ q: "x", a: "x", c: "x".repeat(1201) }), pack({ q: { a: 1 }, a: "x", c: "x" })]) assert.equal(unpack(bad), null);
 });
 test("input() asks, waits and carries on", () => {
   const code = N + 'pet = input("Pet? ")\nprint(name, pet)', [one, two] = runAll([[code, ["Bo"]], [code, ["Bo", "cat"]]]);
-  assert.equal(one.status, "asking"); assert.equal(toLines(two.events).at(-1).text, "Bo cat");
+  assert.equal(one.status, "asking"); assert.equal(two.lines.at(-1).text, "Bo cat");
 });
 test("a moved line counts as one change", () => assert.equal(diffLines(Q.blurter.code, right.blurter[0]).size, 1));

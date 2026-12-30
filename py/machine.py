@@ -402,11 +402,11 @@ def tell(compiled, answers):
             raise Stop("time", SECONDS)
         return watch
 
-    result = {"status": "ok"}
+    result, space = {"status": "ok"}, {"__builtins__": env}
     try:
         sys.settrace(watch)
         try:
-            exec(compiled, {"__builtins__": env})
+            exec(compiled, space)
         finally:
             sys.settrace(None)
     except NeedAnswer:
@@ -415,8 +415,11 @@ def tell(compiled, answers):
         result.update(status="stopped", why=e.why, n=min(e.n, 10**15))
     except Blocked as e:
         result.update(status="blocked", message=str(e.what)[:60], line=e.line or line_of(e))
+    except MemoryError:
+        result.update(status="stopped", why="memory", n=0)
     except BaseException as e:
         result.update(status="crash", type=type(e).__name__, message=str(e)[:300], line=line_of(e))
+    space.clear()
     result["events"] = [{**e, "t": "".join(e["t"])} if e["k"] == "say" else e for e in rec.events]
     return result
 

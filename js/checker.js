@@ -1,35 +1,8 @@
 // Decides, from what Python really printed, whether each listener heard the joke told right.
 // It never looks at the code, so any fix that makes the machine say the right thing passes. What a
-// listener should hear is worked out here, never by the program being checked.
-
-/** Turn raw events into the lines the audience hears. */
-export function toLines(events) {
-  const out = [];
-  let cur = null;
-  const push = () => { if (cur) out.push(cur); cur = null; };
-  for (const e of events) {
-    if (e.k === "wait") { push(); out.push({ kind: "wait", s: e.s, from: [e.line] }); continue; }
-    if (e.k === "ask") {
-      if (cur) { cur.kind = "ask"; cur.text += e.t; if (!cur.from.includes(e.line)) cur.from.push(e.line); }
-      else cur = { kind: "ask", text: e.t, from: [e.line] };
-      const line = cur; push();
-      if ("a" in e) out.push({ kind: "reply", text: e.a, from: [e.line] });
-      else line.open = true;
-      continue;
-    }
-    const parts = e.t.split(/\r\n|\n|\r/);
-    parts.forEach((p, i) => {
-      if (p) {
-        cur ??= { kind: "say", text: "", from: [] };
-        cur.text += p;
-        if (!cur.from.includes(e.line)) cur.from.push(e.line);
-      }
-      if (i < parts.length - 1) push();
-    });
-  }
-  push();
-  return out.filter((l) => l.kind !== "say" || l.text.trim());
-}
+// listener should hear is worked out here, never by the program being checked. A finding's `say` holds
+// only this page's own words. The program's words go in `heard`, and the page shows them as a quote.
+import { haCount, isLaugh } from "./output.js";
 
 /** What this listener should hear when the joke is told right. */
 export const shouldHear = (hunt, name) => [
@@ -46,10 +19,9 @@ const has = (list, part, from = 0) => {
 };
 const count = (list, part) => { let n = 0, i = -1; while ((i = has(list, part, i + 1)) >= 0) n++; return n; };
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const isLaugh = (w) => /^(ha[-']?)+h?$/.test(w);
-export const haCount = (text) => words(text).filter(isLaugh).reduce((n, w) => n + w.match(/ha/g).length, 0);
-export const quoted = (s) => (s.length > 60 ? s.slice(0, 58) + "…" : s);
 
+const BRACKETS = "It said curly brackets out loud.", STUCK = "Something is missing in the middle.";
+const tooLong = (run) => ({ kind: "long", say: `That was ${run.letters.toLocaleString("en-CA")} letters. I lost track of the joke.` });
 const HELLO = "hello|hi|hiya|hey|howdy|yo|welcome|greetings|bonjour|salut|goodbye|bye";
 
 /** Where a name meets the next word with no space: "Bodid", "Hello,Bo", "Bo,did". */
@@ -71,7 +43,7 @@ function trouble(run) {
 function judge(hunt, run, name, others) {
   const bad = trouble(run);
   if (bad) return bad;
-  const lines = toLines(run.events), spoken = lines.filter((l) => l.kind === "say").map((l) => l.text);
+  const lines = run.lines, spoken = lines.filter((l) => l.kind === "say").map((l) => l.text);
   const text = spoken.join("\n"), said = words(text), who = words(name);
   const list = words(lines.filter((l) => l.kind === "say" || l.kind === "ask").map((l) => l.text).join("\n"));
   const should = shouldHear(hunt, name), byName = hunt.punch.includes("{name}");
@@ -79,12 +51,13 @@ function judge(hunt, run, name, others) {
   const about = (bit) => ({ bit, heard: spoken.find((l) => l.includes(bit)), should: nameLine });
 
   if (!said.length) return { kind: "silent", say: "It didn't say a word." };
-  const ha = haCount(text) - (who.length && has(said, who) >= 0 ? haCount(name) : 0);
+  const ha = lines.reduce((n, l) => n + (l.kind === "say" ? l.ha : 0), 0) - (who.length && has(said, who) >= 0 ? haCount(name) : 0);
   if (ha > 20) return { kind: "flood", n: ha, say: `That was ${ha.toLocaleString("en-CA")} ha's.` };
+  if (!run.whole) return tooLong(run);
   const curly = text.match(/\{[^}\n]*\}?/);
-  if (curly && !/[{}]/.test(name)) return { kind: "curly", ...about(curly[0]), say: `It said ${quoted(curly[0])} out loud, brackets and all.` };
+  if (curly && !/[{}]/.test(name)) return { kind: "curly", ...about(curly[0]), say: BRACKETS };
   const glue = gluedBit(text, name);
-  if (glue) return { kind: "glued", ...about(glue), say: `It said ‘${quoted(glue)}’. Something is missing in the middle.` };
+  if (glue) return { kind: "glued", ...about(glue), say: STUCK };
   const wrong = others.find((o) => has(said, words(o)) >= 0 && has(who, words(o)) < 0);
   if (wrong) return { kind: "wrongname", heard: spoken.find((l) => has(words(l), words(wrong)) >= 0), should: nameLine, say: byName ? `It blamed ${wrong}. That's not me.` : `It said hello to ${wrong}. That's not me.` };
   // The word "name" is only wrong where a name belongs, so "I like your name!" is fine.
@@ -93,10 +66,10 @@ function judge(hunt, run, name, others) {
 
   const setup = words(hunt.setup), punch = words(hunt.punch.replace("{name}", name));
   const q = has(list, setup), a = has(list, punch, byName && q >= 0 ? q + setup.length : 0);
-  if (q < 0) return { kind: "different", say: `I never heard the question: ${hunt.setup}` };
+  if (q < 0) return { kind: "different", should: hunt.setup, say: "I never heard the question." };
   if (a < 0) {
     if (byName) return { kind: "noname", heard: spoken.find((l) => has(words(l), setup) < 0), should: nameLine, say: "It never said who did it." };
-    return { kind: "different", say: `I never heard the answer: ${hunt.punch}` };
+    return { kind: "different", should: hunt.punch, say: "I never heard the answer." };
   }
   if (a < q) return { kind: "early", say: "I heard the answer before the question!" };
   const after = list.slice(q + setup.length);
@@ -113,31 +86,32 @@ function compare(hunt, run, name) {
   const bad = trouble(run);
   if (bad) return bad;
   const tidy = (l) => straight(l).trim().replace(/\s+/g, " ").replace(/\s+([!?.,])/g, "$1");
-  const spoken = toLines(run.events).filter((l) => l.kind === "say").map((l) => l.text);
+  const spoken = run.lines.filter((l) => l.kind === "say").map((l) => l.text);
   const want = shouldHear(hunt, name).map(tidy), got = spoken.map(tidy);
-  if (want.join(" ") === got.join(" ")) return { kind: "right" };
+  if (run.whole && want.join(" ") === got.join(" ")) return { kind: "right" };
   const all = got.join("\n"), wantAll = want.join("\n");
   if (!got.length) return { kind: "silent", say: "It didn't say a word." };
   let i = got.findIndex((l, j) => l !== want[j]);
   const pair = { heard: got[i], should: want[i] };
-  const ha = haCount(all);
+  const ha = run.lines.reduce((n, l) => n + (l.kind === "say" ? l.ha : 0), 0);
   if (ha > 20 && haCount(wantAll) <= 20) return { kind: "flood", n: ha, say: `That was ${ha.toLocaleString("en-CA")} ha's.` };
+  if (!run.whole) return tooLong(run);
   const curly = got[i]?.match(/\{[^}\n]*\}?/), times = (t) => t.split(curly[0]).length;
-  if (curly && times(all) > times(wantAll)) return { kind: "curly", bit: curly[0], ...pair, say: `It said ${quoted(curly[0])} out loud, brackets and all.` };
+  if (curly && times(all) > times(wantAll)) return { kind: "curly", bit: curly[0], ...pair, say: BRACKETS };
   const glue = gluedBit(all, name);
-  if (glue && !wantAll.includes(glue)) return { kind: "glued", bit: glue, ...pair, say: `It said ‘${quoted(glue)}’. Something is missing in the middle.` };
+  if (glue && !wantAll.includes(glue)) return { kind: "glued", bit: glue, ...pair, say: STUCK };
   if (/^hello\W+name\b/im.test(all) && !words(name).includes("name")) return { kind: "literal", bit: "name", ...pair, say: "It called somebody ‘name’." };
   const sorted = (l) => l.map(plain).sort().join("\n");
   if (sorted(want) === sorted(got) && want.map(plain).join() !== got.map(plain).join()) return { kind: "early", say: "The right lines came out in the wrong order." };
   if (i < 0) return { kind: "different", say: "It stopped before the joke was finished." };
-  return { kind: "different", ...pair, say: want[i] === undefined ? `It added ‘${quoted(got[i])}’ at the end.` : `It said ‘${quoted(got[i])}’. That's not how the joke goes.` };
+  return { kind: "different", ...pair, say: want[i] === undefined ? "It added something at the end." : "That's not how the joke goes." };
 }
 
 /** Everybody who listened: [{ name, run }] in, one finding each out. A telling that never happened is never right. */
 export function judgeAll(hunt, people) {
   const others = (me) => people.map((p) => p.name).filter((n) => n.trim() && n !== me);
   const out = people.map((p) => (!p.run ? { kind: "unheard" } : hunt.own ? compare(hunt, p.run, p.name) : judge(hunt, p.run, p.name, others(p.name))));
-  const text = (p) => toLines(p.run.events).filter((l) => l.kind === "say").map((l) => l.text).join("\n");
+  const text = (p) => p.run.lines.filter((l) => l.kind === "say").map((l) => l.text).join("\n");
   // A blank name can't be missing, so compare: a joke that says the same thing to everybody greets nobody.
   people.forEach((p, i) => {
     if (out[i].kind !== "right" || p.name.trim()) return;

@@ -1,6 +1,7 @@
 import { HUNTS, AUDIENCE, OWN, JARS, workingProgram } from "./hunts.js";
 import { BAKED } from "./baked.js";
-import { toLines, judgeAll, judgeOne, shouldHear, diffLines, haCount, quoted } from "./checker.js";
+import { judgeAll, judgeOne, shouldHear, diffLines } from "./checker.js";
+import { digest, readRun, clean } from "./output.js";
 import { run, wake, cancel } from "./runner.js";
 import { createMachine } from "./machine.js";
 import { createFlood } from "./flood.js";
@@ -46,7 +47,11 @@ const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 /* ---------- small pieces ---------- */
 
 let skip = false;
-function say(ask, hint = "") { $("ask").textContent = ask; $("hint").textContent = hint; }
+/** The page's own voice. The heading takes only our words; a program's words go in the hint, through theirs(). */
+function say(ask, hint = "") { $("ask").textContent = ask; $("hint").replaceChildren(...[hint].flat()); }
+/** Words that came out of a program or a link. They always look quoted, and in a guest joke they say so. */
+const theirs = (text, tag = "span") => h(tag, { className: "theirs", dir: "auto", textContent: clip(clean(String(text)), tag === "span" ? 110 : 600) });
+const clip = (t, max) => (t.length > max ? t.slice(0, max - 1) + "…" : t);
 const announce = (t) => { $("status").textContent = ""; setTimeout(() => ($("status").textContent = t), 60); };
 const btn = (text, onclick, cls = "btn", extra = {}) => h("button", { type: "button", className: cls, textContent: text, onclick, ...extra });
 const link = (text, href, cls = "btn main") => h("a", { className: cls, href, textContent: text });
@@ -67,7 +72,7 @@ const clearPaddles = () => $("seats").querySelectorAll(".seat").forEach((s) => d
 const stamp = (on) => $("seats").querySelectorAll(".seat:not([data-id=you]) .tag").forEach((t) => { t.classList.toggle("stamped", on); t.textContent = on ? "name" : t.dataset.name; });
 const wave = (id) => { const s = seat(id); s.classList.add("talk"); setTimeout(() => s.classList.remove("talk"), 450); };
 /** Whose words are these? A homemade joke wears its label the whole time. */
-function guest(on) { $("guest").hidden = !on; stage.classList.toggle("guest", on); machine.sign(on ? "Guest Joke" : "Joke Machine"); }
+function guest(on) { $("guest").hidden = !on; document.body.classList.toggle("guest", on); machine.sign(on ? "Guest Joke" : "Joke Machine"); }
 async function copy(text, button) {
   const was = button.dataset.was ??= button.textContent;
   try { await navigator.clipboard.writeText(text); button.textContent = "Copied!"; }
@@ -80,8 +85,8 @@ async function copy(text, button) {
 
 /* ---------- the performance ---------- */
 
-const shorten = (t) => { const n = haCount(t); return n > 20 ? `hahahahahahahahahahahahahaha… ${n.toLocaleString("en-CA")} ha's` : t.length > 280 ? t.slice(0, 270) + "…" : t; };
-const laughing = (t) => haCount(t) > 0 && /^[\sha!.'-]+$/i.test(t);
+/** How a line from js/output.js is written down. */
+const shown = (l) => (l.ha > 20 ? `hahahahahahahahahahahahahaha… ${l.ha.toLocaleString("en-CA")} ha's` : clip(l.text, 280));
 const ACTED = new Set(["curly", "literal", "glued"]);
 const norm = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -96,7 +101,7 @@ async function tell(lines, alive, { who = "bo", finding = {}, from = 0, quick = 
   belly.classList.add("talking"); stage.classList.add("talking");
   const rest = lines.slice(from), letter = quick ? 9 : 25, gap = quick ? 110 : 300;
   // A long program talks faster, so the whole telling always fits its time on stage.
-  const natural = rest.reduce((ms, l) => ms + (l.kind === "wait" ? l.s * 1000 : Math.min(280, l.text.length) * letter * 1.1 + gap + 200), 2500);
+  const natural = rest.reduce((ms, l) => ms + (l.kind === "wait" ? l.s * 1000 : shown(l).length * letter * 1.1 + gap + 200), 2500);
   const speed = Math.min(1, (STAGE_SECONDS * 1000) / natural), end = performance.now() + STAGE_SECONDS * 1000;
   const sleep = (ms) => { if (performance.now() > end) skip = true; return skip ? null : pause((calm() ? Math.min(ms, 350) : ms) * speed); };
   let asked = false, answered = false, laughed = false, stamped = false;
@@ -111,7 +116,7 @@ async function tell(lines, alive, { who = "bo", finding = {}, from = 0, quick = 
       said.scrollTop = 1e6; wave(who); sound.pop();
       await sleep(quick ? 200 : 480); continue;
     }
-    const n = haCount(line.text), laugh = laughing(line.text);
+    const n = line.ha, laugh = line.laugh;
     machine.act(laugh ? (finding.kind && finding.kind !== "right" ? "nervous" : "happy") : line.kind === "ask" ? "ask" : "tell");
     if (laugh) li.classList.add("laugh");
     if (n > 20) {
@@ -121,11 +126,11 @@ async function tell(lines, alive, { who = "bo", finding = {}, from = 0, quick = 
         li.textContent = "ha".repeat(Math.min(shown, 14)) + `… ${shown.toLocaleString("en-CA")} ha's`; said.scrollTop = 1e6;
         await sleep(60); if (!alive()) return false;
       }
-      li.textContent = shorten(line.text); said.scrollTop = 1e6;
+      li.textContent = shown(line); said.scrollTop = 1e6;
       await sleep(1500); if (!alive()) return false;
       mood("asleep"); laughed = true; continue;
     }
-    const full = shorten(line.text), chars = [...full];
+    const full = shown(line), chars = [...full];
     if (!calm()) for (let i = 0; i < chars.length && !skip; i++) {
       li.textContent += chars[i]; machine.say(chars[i]); sound.blip(chars[i]);
       if (i % 12 === 0) said.scrollTop = 1e6;
@@ -155,23 +160,25 @@ async function tell(lines, alive, { who = "bo", finding = {}, from = 0, quick = 
   } else if (!lines.at(-1)?.open) machine.act("rest");
   return true;
 }
-const spokenText = (lines) => shorten(lines.filter((l) => l.kind !== "wait").map((l) => shorten(l.text)).join(" "));
+const spokenText = (lines) => clip(lines.filter((l) => l.kind !== "wait").map(shown).join(" "), 400);
+const whoSaid = () => (S.own && !S.making ? "The guest joke said" : "The machine said");
 const skipButton = () => btn("Skip", () => { skip = true; }, "plain");
 
 /** What a listener reports: what was heard and what should have been, never how to fix it. */
 function report(f, label) {
   const n = (f.n || 0).toLocaleString("en-CA");
-  if (f.kind === "crash") return [`Python stopped${f.line ? ` at line ${f.line}` : ""}.`, `It said: ${f.type}: ${f.message}`];
-  if (f.kind === "blocked") return ["This machine only runs beginner Python.", `It doesn't run “${f.message}”${f.line ? ` (line ${f.line})` : ""}.`];
+  if (f.kind === "crash") return [`Python stopped${f.line ? ` at line ${f.line}` : ""}.`, ["Python’s message: ", f.message ? `${f.type}, ` : f.type, f.message ? theirs(f.message) : ""]];
+  if (f.kind === "blocked") return ["This machine only runs beginner Python.", ["It doesn’t run ", theirs(f.message), f.line ? ` on line ${f.line}.` : ""]];
   if (f.kind === "broke") return ["Something went wrong while running that.", "Nothing was checked. Try running it again."];
   if (f.kind === "stopped") return [{
     text: `That would be a piece of text ${n} letters long.`, list: `That would be a list of ${n} things.`,
     number: "That number has more than 3,000 digits.", lines: `It said ${n} lines and still had more to say.`,
     letters: `It said ${n} letters and still had more to say.`, bits: `It said more than ${n} separate pieces.`,
     time: `It was still busy after ${f.n} seconds.`, stuck: `It was still busy after ${f.n} seconds.`,
+    memory: "It wanted more memory than this machine has.",
     nap: `It wanted to sleep for more than ${n} seconds.`, questions: `It asked ${n} questions and wanted to ask more.`,
   }[f.why] || "It went on for too long.", "So I stopped it there. Which line made it do that?"];
-  return [`${label}: “${f.say}”`, f.heard && f.should ? `Heard “${quoted(f.heard.trim())}”, should be “${quoted(f.should)}”` : ""];
+  return [`${label}: “${f.say}”`, f.should ? [...(f.heard ? ["Heard ", theirs(f.heard.trim()), " and it "] : ["It "]), "should be ", theirs(f.should)] : ""];
 }
 
 async function pythonReady(alive) {
@@ -192,7 +199,7 @@ async function forEveryone(code) {
   if (!runs) return null;
   const people = AUDIENCE.map((p, i) => ({ ...p, run: runs[i] }));
   const findings = judgeAll(S, people);
-  return people.map((p, i) => ({ ...p, finding: findings[i], lines: p.run ? toLines(p.run.events) : [] }));
+  return people.map((p, i) => ({ ...p, finding: findings[i], lines: p.run?.lines ?? [] }));
 }
 const passed = (results) => results.length === AUDIENCE.length && results.every((r) => r.finding.kind === "right");
 function paddles(results) {
@@ -217,12 +224,12 @@ function startHunt(hunt) {
 }
 
 async function read() {
-  const alive = newTurn(), lines = toLines(BAKED[S.id].events);
-  const finding = judgeAll(S, [{ name: "Bo", run: BAKED[S.id] }])[0];
+  const alive = newTurn(), recorded = readRun(BAKED[S.id]), { lines } = recorded;
+  const finding = judgeAll(S, [{ name: "Bo", run: recorded }])[0];
   setStep("Read"); fill(null, [skipButton()]); say("Listen to this one.");
   S.heard = { lines, who: "bo", finding };
   if (!(await tell(lines, alive, { finding }))) return;
-  announce(`The machine said: ${spokenText(lines)}`);
+  announce(`${whoSaid()}: ${spokenText(lines)}`);
   predict();
 }
 
@@ -235,8 +242,8 @@ function greetGuest() {
   const play = () => readOwn(), no = link("Hunt one of ours", "#blurter", "btn");
   const peek = btn("Look inside first", () => {
     open(true); say("Here's everything in the link.", "Nothing has been run yet.");
-    fill(h("dl", { className: "inside" }, h("dt", { textContent: "Question" }), h("dd", { textContent: S.setup }), h("dt", { textContent: "Answer" }), h("dd", { textContent: S.punch }),
-      h("dt", { textContent: "Broken code" }), h("dd", {}, h("pre", { textContent: S.code }))), [no, btn("Play it", play, "btn main")]);
+    fill(h("dl", { className: "inside" }, h("dt", { textContent: "Question" }), h("dd", {}, theirs(S.setup, "div")), h("dt", { textContent: "Answer" }), h("dd", {}, theirs(S.punch, "div")),
+      h("dt", { textContent: "Broken code" }), h("dd", {}, h("pre", { className: "theirs", textContent: S.code }))), [no, btn("Play it", play, "btn main")]);
     $("ask").focus({ preventScroll: true });
   });
   controls.replaceChildren(no, peek, btn("Play it", play, "btn main"));
@@ -257,7 +264,7 @@ async function readOwn() {
   S.heard = { lines: bad.lines, who: bad.id, finding: bad.finding };
   if (!(await tell(bad.lines, alive, { who: bad.id, finding: bad.finding }))) return;
   const right = { t: shouldHear(S, bad.name).join("\n"), ok: true };
-  const wrong = { t: bad.lines.filter((l) => l.kind === "say").slice(0, 6).map((l) => shorten(l.text)).join("\n"), no: "That's what it just said." };
+  const wrong = { t: bad.lines.filter((l) => l.kind === "say").slice(0, 6).map(shown).join("\n"), no: "That's what it just said." };
   S.predict = { ask: `What was ${bad.label.replace("The", "the")} supposed to hear?`, options: S.code.length % 2 ? [right, wrong] : [wrong, right], long: true };
   predict();
 }
@@ -275,7 +282,7 @@ function predict() {
       await pause(420);
       if (S === s && s.step === "Predict") isolate();
     }, "opt");
-    b.append(h("b", { textContent: "ABC"[i] }), h("span", { textContent: o.t }));
+    b.append(h("b", { textContent: "ABC"[i] }), S.predict.long ? theirs(o.t, "div") : h("span", { textContent: o.t }));
     list.append(b);
   });
   fill(list, [btn("Play it again", () => { clearPaddles(); tell(S.heard.lines, newTurn(), S.heard); }, "plain")]); settle();
@@ -296,8 +303,8 @@ async function isolate() {
       list.querySelectorAll(".line").forEach((x) => x.setAttribute("aria-pressed", x === b));
       const words = light(n);
       machine.act(words ? "tell" : "puzzled"); if (words) { machine.say("a"); sound.pop(); }
-      say(words ? `Line ${n} said: ${words}` : `Line ${n} didn't say anything.`);
-      announce($("ask").textContent);
+      say(words ? `Line ${n} said this:` : `Line ${n} didn't say anything.`, words ? theirs(words) : "");
+      announce(`${$("ask").textContent} ${words}`);
       controls.replaceChildren(btn(`Blame line ${n}`, (e) => S === s && change(n, e.detail === 0), "btn main")); settle();
     } }, h("i", { textContent: n }), h("span", {}, lib.paintLine(text)));
     list.append(b);
@@ -307,14 +314,14 @@ async function isolate() {
 /** Put a finished telling back in the bubble without acting it out. */
 function drawAll(lines) {
   stamp(false); said.classList.remove("solo");
-  said.replaceChildren(...lines.filter((l) => l.kind !== "wait").map((l) => { const li = h("li", { className: laughing(l.text) && l.kind === "say" ? "say laugh" : l.kind, textContent: shorten(l.text) || " " }); li.dataset.from = l.from.join(" "); return li; }));
+  said.replaceChildren(...lines.filter((l) => l.kind !== "wait").map((l) => { const li = h("li", { className: l.laugh && l.kind === "say" ? "say laugh" : l.kind, textContent: shown(l) || " " }); li.dataset.from = l.from.join(" "); return li; }));
 }
 function light(n) {
   const words = [];
   said.classList.toggle("solo", !!n);
   for (const li of said.children) { const on = !!n && (li.dataset.from || "").split(" ").includes(String(n)); li.classList.toggle("lit", on); if (on && !li.classList.contains("reply")) words.push(li.textContent.trim()); }
   if (n && !words.length) said.classList.remove("solo");
-  return shorten(words.join(" "));
+  return clip(words.join(" "), 280);
 }
 
 /* ---------- changing and running ---------- */
@@ -397,7 +404,7 @@ async function pull() {
     const size = diffLines(before, code).size, okay = results.filter((r) => r.finding.kind === "right"), now = spokenText(first.lines);
     say(ask, code === before ? "You didn't change anything yet." : size > 1 && !hint ? `You changed ${size} lines at once. Which one did it?` : hint || (S.said === now ? "It said exactly the same thing as before." : okay.length ? `${okay.map((r, i) => (i ? r.label.replace("The", "the") : r.label)).join(" and ")} heard nothing wrong. Why?` : "Not yet. What did that tell you?"));
     S.said = now; settle();
-    announce(`The machine said: ${now} ${ask} ${$("hint").textContent}`);
+    announce(`${whoSaid()}: ${now} ${ask} ${$("hint").textContent}`);
     return;
   }
   // Everybody else gets their own greeting too, so all three checks can be seen.
@@ -422,12 +429,13 @@ function caughtIt(code) {
   const words = one && was === is ? `Moved line ${d.gone[0].n} to line ${d.fresh[0].n}.` : null;
   const line = h("p", { className: "change" }, h("strong", { textContent: `${S.bug}, caught! ` }));
   if (words) line.append(words);
+  else if (S.own) line.append(d.gone.length || d.fresh.length ? `You changed line ${(d.gone[0] ?? d.fresh[0]).n}${d.size > 1 ? " and more" : ""}.` : "");
   else if (one) line.append(h("br"), h("code", { textContent: was }), " became ", h("code", { textContent: is }));
   else line.append(`You changed ${d.size} lines.`);
   const box = h("textarea", { id: "why", rows: 2, maxLength: 300, placeholder: "I knew because…" });
   const card = h("div", { className: "caught-card" });
   card.innerHTML = bug(S.look); card.append(line, h("label", { htmlFor: "why", textContent: "Say it out loud, or write it here:" }), box);
-  const summary = () => [`I caught ${s.bug} in the Joke Machine!`, `What I changed: ${words || (one ? `${was}  →  ${is}` : `${d.size} lines`)}`, box.value.trim() && `How I knew: ${box.value.trim()}`].filter(Boolean).join("\n");
+  const summary = () => [`I caught ${s.bug} in the Joke Machine!`, `What I changed: ${words || (s.own ? "one of their lines" : one ? `${was}  →  ${is}` : `${d.size} lines`)}`, box.value.trim() && `How I knew: ${box.value.trim()}`].filter(Boolean).join("\n");
   const label = S.label && btn("Read the jar", () => { card.append(h("p", { className: "jar-label", textContent: s.label })); label.remove(); card.lastChild.scrollIntoView({ block: "nearest" }); }, "btn");
   const cp = btn("Copy for class chat", () => copy(summary(), cp));
   const next = HUNTS.find((x) => !caught.has(x.id));
@@ -449,7 +457,7 @@ function flyToJar(s) {
 async function tellOne(id) {
   // During the first telling, a run or the jars, the audience only waves: nothing gets interrupted.
   if (!["Predict", "Isolate", "Change", "Explain"].includes(S.step) && !S.making || S.running || S.jars || S.making && !S.setup) { if (id !== "you") { wave(id); sound.pop(); } return; }
-  const alive = newTurn(), code = S.now, p = AUDIENCE.find((x) => x.id === id), back = [$("ask").textContent, $("hint").textContent];
+  const alive = newTurn(), code = S.now, p = AUDIENCE.find((x) => x.id === id), back = [$("ask").textContent, [...$("hint").childNodes]];
   const stop = (f, who) => { if (["crash", "blocked", "stopped", "broke"].includes(f.kind)) say(...report(f, who)); };
   S.retry = () => {};
   clearPaddles();
@@ -462,7 +470,7 @@ async function tellOne(id) {
       if (r.finding.kind === "unheard") return say("It never got as far as this listener.", "Run it to see why.");
       S.heard = { lines: r.lines, who: id, finding: r.finding };
       if (!(await tell(r.lines, alive, S.heard))) return;
-      paddles([r]); announce(`The machine said: ${spokenText(r.lines)}`); stop(r.finding, p.label);
+      paddles([r]); announce(`${whoSaid()}: ${spokenText(r.lines)}`); stop(r.finding, p.label);
       return;
     }
     // The empty chair: a real input(), answered by whoever is at the keyboard.
@@ -470,24 +478,24 @@ async function tellOne(id) {
     for (;;) {
       const [r] = (await run(code, [answers])) ?? [];
       if (!r || !alive()) return;
-      const lines = toLines(r.events), asking = r.status === "asking";
+      const { lines } = r, asking = r.status === "asking";
       if (!(await tell(lines, alive, { who: "you", from, finding: {} }))) return;
       if (!asking) {
         const f = judgeOne(S, r, answers[0] ?? "", AUDIENCE.map((a) => a.name).filter(Boolean));
         machine.act(POSE[f.kind] || "rest"); if (f.kind === "literal") stamp(true);
         S.heard = { lines, who: "you", finding: {} };
-        announce(`The machine said: ${spokenText(lines)}`); return stop(f, "You");
+        announce(`${whoSaid()}: ${spokenText(lines)}`); return stop(f, "You");
       }
       from = lines.length;
-      const answer = await askHere(lines.at(-1)?.text);
+      const answer = await askHere();
       if (answer === null || !alive()) return;
       answers.push(answer);
     }
   } catch { if (alive()) { machine.act("crash"); say("Python stopped working.", "Nothing was checked. Try once more."); } }
 }
-function askHere(prompt) {
+function askHere() {
   return new Promise((resolve) => {
-    const input = h("input", { type: "text", maxLength: 40, autocomplete: "off", ariaLabel: prompt || "Your answer", placeholder: "any made-up name" });
+    const input = h("input", { type: "text", maxLength: 40, autocomplete: "off", ariaLabel: "Your answer", placeholder: "any made-up name" });
     const li = h("li", { className: "typing" }, h("form", { onsubmit: (e) => { e.preventDefault(); resolve(input.value); li.remove(); } }, input, h("button", { className: "btn main", textContent: "Enter", style: "margin:0;font-size:1rem" })));
     said.append(li); said.scrollTop = 1e6; input.focus({ preventScroll: true });
     new MutationObserver((_, o) => { if (!li.isConnected) { o.disconnect(); resolve(null); } }).observe(said, { childList: true });
@@ -577,12 +585,12 @@ async function jars() {
     b.classList.remove("knocked"); void b.offsetWidth; b.classList.add("knocked"); sound.pop();
     const kind = { blurter: "early", curly: "curly", same: "literal", gluey: "glued", giggler: "flood" }[x.id];
     S.setup = j.lines[1] ?? ""; S.punch = j.lines[1] ? j.lines[0] : "";
-    await tell(toLines([{ k: "say", t: text, line: 0 }]), alive, { finding: { kind, bit: { curly: "{whoever_you_are}", same: "name", gluey: "Pleaseopenthelid" }[x.id] } });
+    await tell(digest([{ k: "say", t: text, line: 0 }]).lines, alive, { finding: { kind, bit: { curly: "{whoever_you_are}", same: "name", gluey: "Pleaseopenthelid" }[x.id] } });
   }
   // One last joke, told right.
   const alive = newTurn(); party(); sound.good();
   S.setup = "Who caught all five bugs?"; S.punch = "You did!";
-  if (!(await tell(toLines([{ k: "say", t: "Who caught all five bugs?\nYou did!\nhahaha", line: 0 }]), alive, { finding: { kind: "right" } }))) return;
+  if (!(await tell(digest([{ k: "say", t: "Who caught all five bugs?\nYou did!\nhahaha", line: 0 }]).lines, alive, { finding: { kind: "right" } }))) return;
   party(); machine.act("happy"); mood("laugh");
 }
 

@@ -8,6 +8,10 @@
    page. The policy above allows no network at all; the page hands over Python's files as messages.
    Every program gets a brand-new worker, which is destroyed as soon as the program has run. */
 "use strict";
+// Anybody can point an iframe at this file. Without the sandbox attribute it would have this site's
+// origin, so it does nothing at all unless the browser says it has none.
+if (self.origin !== "null") throw new Error("This file only runs inside a sandboxed frame.");
+const MEGABYTES = 128;
 const workerCode = `
 self.onmessage = async ({ data: parts }) => {
   self.onmessage = null;
@@ -37,6 +41,27 @@ self.onmessage = async ({ data: parts }) => {
 const workerUrl = URL.createObjectURL(new Blob([workerCode], { type: "text/javascript" }));
 let parts = null, spare = null, current = null;
 
+/* Python's program file says how much memory it may ever use: 4096 MB. Lower that number before the file
+   is compiled, and the browser itself refuses to go past it. Python then reports a MemoryError. */
+function ceiling(buffer) {
+  const b = new Uint8Array(buffer);
+  let i = 8;
+  const number = () => { let n = 0, shift = 0, x; do { x = b[i++]; n += (x & 127) * 2 ** shift; shift += 7; } while (x & 128); return n; };
+  while (i < b.length) {
+    const section = b[i++], size = number(), next = i + size;
+    if (section === 5) {
+      const memories = number(), flags = b[i++]; number();
+      const at = i; number();
+      let pages = MEGABYTES * 16;
+      if (memories !== 1 || !(flags & 1) || i - at < 3) break;
+      for (let k = at; k < i; k++) { b[k] = (pages & 127) | (k < i - 1 ? 128 : 0); pages >>= 7; }
+      return b;
+    }
+    i = next;
+  }
+  throw new Error("couldn't set Python's memory limit");
+}
+
 function boot() {
   const w = new Worker(workerUrl);
   const s = { w };
@@ -53,7 +78,7 @@ addEventListener("message", async ({ source, data }) => {
   if (source !== parent) return;
   if (data.parts) {
     try {
-      parts = { ...data.parts, wasm: await WebAssembly.compile(data.parts.wasm) };
+      parts = { ...data.parts, wasm: await WebAssembly.compile(ceiling(data.parts.wasm)) };
       spare = boot(); await spare.ready; tell({ ready: true });
     } catch (e) { tell({ failed: String(e) }); }
   } else if (data.stop) {
@@ -69,7 +94,7 @@ addEventListener("message", async ({ source, data }) => {
       if (current !== s) return;
       if (!begun) { begun = true; return tell({ id: data.id, started: true }); }
       s.w.terminate(); current = null;
-      tell({ id: data.id, result: typeof said === "string" ? said : "" });
+      tell({ id: data.id, result: typeof said === "string" && said.length < 2e6 ? said : "" });
       spare ??= boot();
     };
     s.w.postMessage({ code: data.code, jobs: data.jobs });

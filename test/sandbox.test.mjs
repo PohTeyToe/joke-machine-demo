@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { runAll } from "../tools/python.mjs";
+import { HUNTS, OWN } from "../js/hunts.js";
+import { judgeAll } from "../js/checker.js";
+import { readRun } from "../js/output.js";
 
 const refused = {
   "class patterns": "match input:\n    case object(__globals__=g):\n        print(g)", "classes": "class A:\n    pass", "metaclasses": "class M(type):\n    def __prepare__(*a): return {}",
@@ -38,4 +41,27 @@ test("beginner Python works as usual", () => runAll(Object.keys(fine).map((c) =>
 test("mistakes give Python's own message", () => {
   const runs = runAll([['print("a" + 1)', []], ['x = 1\nprint("a".uper())', []], ["print(nme)", []], ["import time\ntime.sleep(-1)", []], ["def f():\n    f()\nf()", []]]);
   assert.deepEqual(runs.map((r) => [r.type, r.line]), [["TypeError", 1], ["AttributeError", 2], ["NameError", 1], ["ValueError", 2], ["RecursionError", 1]]);
+});
+
+test("reading and judging any output takes the page next to no time", () => {
+  const names = ["Bo", "Ama-Rose", ""], own = { ...OWN, setup: "Knock knock?", punch: "Who is there!" };
+  const walls = ["a", "ho", "\u2028", " ", "\t", "{", "{a", ",a", ".", "Bo", "Bo,", "Ama-Rose", "hello ", "hello,", "name ", "ha", "ha-", "ha ", "-", "'", "\r", "\n", "\r\n", "e\u0301", "\u0301", "\u202e", "\u200b", "\ud83d\ude00", "\ud83d", "1", "!", " !", "did "];
+  for (const w of walls) for (const [before, after] of [["", ""], ["Hello, Bo!\n", "\nhahaha"]]) {
+    const t = before + w.repeat(Math.floor(99000 / w.length)) + after, start = performance.now();
+    const runs = names.map(() => readRun({ status: "ok", events: [{ k: "say", t, line: 1 }] }));
+    for (const hunt of [HUNTS[0], HUNTS[3], own]) { const f = judgeAll(hunt, names.map((name, i) => ({ name, run: runs[i] }))); assert.ok(f.every((x) => x.kind !== "right")); }
+    const ms = performance.now() - start, kept = runs[0].lines.reduce((n, l) => n + (l.text?.length ?? 0), 0);
+    assert.ok(ms < 150, `${JSON.stringify(w)} took ${ms} ms`); assert.ok(kept <= 2000 && runs[0].lines.length <= 70, JSON.stringify(w));
+  }
+  const bits = readRun({ status: "ok", events: Array.from({ length: 2000 }, (_, i) => ({ k: i % 2 ? "ask" : "say", t: "x\n".repeat(20), a: "y", line: i })) });
+  assert.ok(bits.lines.length <= 70 && !bits.whole);
+});
+test("a joke that was cut short is never right", () => {
+  const good = "Hello, Bo!\nWhy did the chicken cross the playground?\nTo get to the other slide!\nhahaha\n", run = (t) => readRun({ status: "ok", events: [{ k: "say", t, line: 1 }] });
+  assert.equal(judgeAll(HUNTS[0], [{ name: "Bo", run: run(good) }])[0].kind, "right");
+  for (const t of [good + "x".repeat(5000), good + "hi\n".repeat(900), good + "\r".repeat(9) + "word ".repeat(300)]) assert.equal(judgeAll(HUNTS[0], [{ name: "Bo", run: run(t) }])[0].kind, "long");
+});
+test("hidden and direction-changing letters are gone before anybody reads them", () => {
+  const r = readRun({ status: "crash", type: "Teacher", message: "a\u202eb\u200b\nc\u2066", line: 1, events: [{ k: "say", t: "x\u202ey\u0007z" + "\u0301".repeat(50), line: 1 }] });
+  assert.equal(r.type, "an error"); assert.equal(r.message, "ab c"); assert.equal(r.lines[0].text, "xyz\u0301\u0301");
 });
